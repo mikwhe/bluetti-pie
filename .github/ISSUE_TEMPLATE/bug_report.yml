@@ -1,0 +1,74 @@
+name: Something is not working
+description: The build did not finish, a tool gave an error, or the dashboard is wrong.
+labels: [bug]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Thanks for taking the time to report this. First look at `docs/troubleshooting.md` in the repository: the common problems and their fixes are there.
+
+        **This page is public.** Do not paste passwords, Wi-Fi details or anything from your SD card's `user-data` or `network-config` files.
+  - type: dropdown
+    id: route
+    attributes:
+      label: Which route did you use?
+      options:
+        - Windows (win-setup)
+        - Python on Linux
+        - Python on macOS
+        - Python on Windows
+    validations:
+      required: true
+  - type: dropdown
+    id: stage
+    attributes:
+      label: Where did it go wrong?
+      options:
+        - Preparing the SD card (setup tool)
+        - First start of the Pi (the build)
+        - Adding my Bluetti in Home Assistant
+        - The Bluetti dashboard
+        - Backup or restore
+        - Status or manage tool
+        - Something else
+    validations:
+      required: true
+  - type: input
+    id: version
+    attributes:
+      label: bluetti-pie version
+      description: The release you downloaded, for example 1.0.0, or "main" with the date you downloaded it.
+    validations:
+      required: true
+  - type: input
+    id: models
+    attributes:
+      label: Bluetti model(s) and connection
+      description: For example "AC200L over Bluetooth" or "EP760 over Modbus (TCP)". Leave empty if the problem is before that point.
+  - type: input
+    id: hardware
+    attributes:
+      label: Raspberry Pi model, and Ethernet or Wi-Fi
+      placeholder: Pi 4 (4 GB), Ethernet
+  - type: textarea
+    id: what
+    attributes:
+      label: What happened, and what did you expect?
+      description: Include the steps you took. Copy any error message as text, not as a photo, if you can.
+    validations:
+      required: true
+  - type: textarea
+    id: bundle
+    attributes:
+      label: Support bundle or status output
+      description: |
+        If the Pi can be reached, create a support bundle with the manage tool and drag the file here (zip it first if GitHub refuses the file type). If the build did not finish, paste the output of the status tool.
+
+        The bundle masks passwords, tokens and keys, but masking cannot catch everything, and it still shows device names, serial numbers and the Pi's local address. Look through the files before attaching them.
+  - type: checkboxes
+    id: checks
+    attributes:
+      label: Before you send
+      options:
+        - label: I have looked through what I am attaching and it holds nothing I want to keep private.
+          required: true

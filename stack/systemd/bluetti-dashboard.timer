@@ -1,0 +1,10 @@
+[Unit]
+Description=Periodic Bluetti dashboard regeneration
+
+[Timer]
+OnBootSec=3min
+OnUnitActiveSec=15min
+Unit=bluetti-dashboard.service
+
+[Install]
+WantedBy=timers.target

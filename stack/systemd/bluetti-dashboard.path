@@ -1,0 +1,10 @@
+[Unit]
+Description=Watch Home Assistant registries for new Bluetti devices
+
+[Path]
+PathChanged=/opt/bluetti-stack/ha-config/.storage/core.entity_registry
+PathChanged=/opt/bluetti-stack/ha-config/.storage/core.device_registry
+Unit=bluetti-dashboard.service
+
+[Install]
+WantedBy=multi-user.target

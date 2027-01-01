@@ -1,0 +1,11 @@
+# Files that tools/build.py embeds in both setup routes, in this order.
+# Columns: file in stack/ | path on the Pi | mode.   Lines starting # are comments.
+compose.yaml                               /opt/bluetti-stack/compose.yaml                               0644
+deploy.sh                                  /opt/bluetti-stack/deploy.sh                                  0755
+repos.conf                                 /opt/bluetti-stack/repos.conf                                 0644
+update_dashboard.py                        /opt/bluetti-stack/update_dashboard.py                        0755
+systemd/bluetti-dashboard.service          /etc/systemd/system/bluetti-dashboard.service                 0644
+systemd/bluetti-dashboard.path             /etc/systemd/system/bluetti-dashboard.path                    0644
+systemd/bluetti-dashboard.timer            /etc/systemd/system/bluetti-dashboard.timer                   0644
+bluetti-ssh-recovery                       /usr/local/sbin/bluetti-ssh-recovery                          0755
+systemd/bluetti-ssh-recovery-clear.service /etc/systemd/system/bluetti-ssh-recovery-clear.service        0644

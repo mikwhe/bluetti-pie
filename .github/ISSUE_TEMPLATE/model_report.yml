@@ -1,0 +1,49 @@
+name: Report a Bluetti model
+description: Tell us that a model works, partly works or does not work with bluetti-pie.
+labels: [model]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        `docs/supported-models.md` only lists models the author has run through a full build. Reports like this one show what else works.
+
+        bluetti-pie installs the community integrations as they are. If a reading is missing or wrong, the fix usually belongs in the integration's own repository (see the Credits in the README); a report here still helps other users.
+  - type: input
+    id: model
+    attributes:
+      label: Model
+      placeholder: AC180
+    validations:
+      required: true
+  - type: dropdown
+    id: connection
+    attributes:
+      label: Connection
+      multiple: true
+      options:
+        - Bluetooth
+        - Modbus (TCP)
+    validations:
+      required: true
+  - type: dropdown
+    id: result
+    attributes:
+      label: Result
+      options:
+        - Works
+        - Partly works
+        - Does not work
+    validations:
+      required: true
+  - type: input
+    id: version
+    attributes:
+      label: bluetti-pie version
+      placeholder: 1.0.0
+    validations:
+      required: true
+  - type: textarea
+    id: details
+    attributes:
+      label: Details
+      description: What appears on the device's dashboard tab, and what is missing or wrong. A screenshot of the tab helps; check it shows no serial number you want to keep private.

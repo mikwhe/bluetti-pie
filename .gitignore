@@ -1,0 +1,30 @@
+# Python
+__pycache__/
+*.pyc
+
+# Never commit a real backup or support bundle (see docs/images/README.md)
+*.tar.gz
+*.tgz
+
+# First-boot files and keys, in case a card or key is ever copied here
+user-data
+user-data.bak
+network-config
+network-config.bak
+id_ed25519*
+id_rsa*
+
+# Pre-release review notes: working files, not part of the project
+open-issues-*.md
+test-plan.md
+
+# Local only: editor settings and the maintainer checklist
+.obsidian/
+docs/dev-checklist.md
+
+# OS and editor clutter
+Thumbs.db
+desktop.ini
+.DS_Store
+.vscode/
+.claude/

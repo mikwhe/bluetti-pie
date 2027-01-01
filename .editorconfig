@@ -1,0 +1,29 @@
+# Editor settings that match .gitattributes. Most editors read this file by themselves.
+root = true
+
+[*]
+charset = utf-8
+end_of_line = lf
+insert_final_newline = true
+trim_trailing_whitespace = true
+indent_style = space
+indent_size = 4
+
+[*.{yml,yaml}]
+indent_size = 2
+
+[*.md]
+indent_size = 2
+
+# The Windows tools must stay CRLF with a byte-order mark, or Windows PowerShell 5.1 misreads them.
+[*.ps1]
+end_of_line = crlf
+charset = utf-8-bom
+
+[*.bat]
+end_of_line = crlf
+
+# The one PowerShell file that is stored with LF and no byte-order mark.
+[tests/test_shacrypt.ps1]
+end_of_line = lf
+charset = utf-8

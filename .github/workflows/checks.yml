@@ -1,0 +1,104 @@
+# Runs on GitHub for every push and pull request. The same commands are in tests/README.md.
+name: Checks
+
+on:
+  push:
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: checks-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  build-and-tests:
+    name: Build tools and tests (Linux)
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Install PyYAML (the generation tests read the YAML back with it)
+        run: sudo apt-get update -qq && sudo apt-get install -y -qq python3-yaml
+
+      - name: Tool versions
+        run: |
+          python3 --version
+          pwsh -NoLogo -Command '$PSVersionTable.PSVersion.ToString()'
+          openssl version
+          awk -W version 2>&1 | head -n 1 || true
+
+      - name: Generated copies are up to date
+        run: python3 tools/build.py --check
+
+      - name: Both routes write the same files
+        run: python3 tools/check_sync.py
+
+      - name: Every image is present and used
+        run: python3 tools/check_images.py --strict
+
+      - name: Build tool tests
+        run: python3 tests/test_build_tools.py
+
+      - name: Password hashing
+        run: pwsh -NoLogo -File tests/test_shacrypt.ps1 win-setup/Bluetti-Pie-Windows-GUI.ps1
+
+      - name: user-data and network-config generation
+        run: pwsh -NoLogo -File tests/test_generate.ps1 win-setup/Bluetti-Pie-Windows-GUI.ps1
+
+      - name: Status tool
+        run: pwsh -NoLogo -File tests/test_status.ps1 win-setup/Bluetti-Pie-Windows-Status.ps1
+
+      - name: Manage tool (runs the backup and restore scripts against a fake stack)
+        run: pwsh -NoLogo -File tests/test_manage.ps1 win-setup/Bluetti-Pie-Windows-Manage.ps1
+
+  python-versions:
+    name: Python tools start on Python ${{ matrix.python }}
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        python: ['3.10', '3.11', '3.12', '3.13']
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: ${{ matrix.python }}
+
+      - name: Every Python file compiles
+        run: python -m py_compile python-setup/*.py tools/*.py tests/*.py stack/update_dashboard.py
+
+      - name: The manage and status tools print their help
+        run: |
+          python python-setup/bluetti-pie-manage.py --help
+          python python-setup/bluetti-pie-manage.py backup --help
+          python python-setup/bluetti-pie-status.py --help
+
+  windows-powershell:
+    name: Scripts parse on Windows PowerShell 5.1
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Parse every .ps1 and check its line endings and BOM
+        shell: powershell
+        run: |
+          $bad = 0
+          Get-ChildItem -Recurse -Filter *.ps1 | ForEach-Object {
+              $tokens = $null; $errors = $null
+              [void][System.Management.Automation.Language.Parser]::ParseFile($_.FullName, [ref]$tokens, [ref]$errors)
+              if ($errors.Count) { $bad++; "FAIL  $($_.Name): $($errors.Count) parse error(s)"; $errors | ForEach-Object { "      $_" } }
+              else { "PASS  $($_.Name) parses" }
+          }
+          # The Windows tools must reach users as CRLF with a UTF-8 BOM (see .gitattributes).
+          Get-ChildItem win-setup -Filter *.ps1 | ForEach-Object {
+              $b = [System.IO.File]::ReadAllBytes($_.FullName)
+              $bom = ($b.Length -ge 3 -and $b[0] -eq 0xEF -and $b[1] -eq 0xBB -and $b[2] -eq 0xBF)
+              $text = [System.Text.Encoding]::UTF8.GetString($b)
+              $bareLf = [regex]::IsMatch($text, '(?<!\r)\n')
+              if ($bom -and -not $bareLf) { "PASS  $($_.Name) is CRLF with a BOM" } else { $bad++; "FAIL  $($_.Name): BOM=$bom, bare LF found=$bareLf" }
+          }
+          if ($bad) { exit 1 }

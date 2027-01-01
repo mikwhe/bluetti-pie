@@ -1,0 +1,135 @@
+#!/usr/bin/env bash
+# bluetti-ssh-recovery - temporarily allow SSH password login so a new computer can install its key.
+# Run at the Pi's own keyboard and screen:
+#     sudo bluetti-ssh-recovery [on|off|status] [minutes]      (default: on, 15 minutes)
+# Password login closes by itself when the time is up, and always at the next reboot.
+set -euo pipefail
+
+SSHD_DIR="${BLUETTI_SSHD_DIR:-/etc/ssh/sshd_config.d}"
+DROPIN="$SSHD_DIR/00-bluetti-recovery.conf"   # 00- sorts first, and sshd uses the first value it finds
+SELF="$(readlink -f "$0")"
+UNIT="bluetti-ssh-recovery-off"
+DEFAULT_PASS="etti"
+
+[ "$(id -u)" -eq 0 ] || exec sudo "$0" "$@"
+
+cmd="${1:-on}"
+minutes="${2:-15}"
+
+reload_ssh() {
+  # "|| return 1" is needed: inside "if ! reload_ssh" bash does not stop at a failed command.
+  sshd -t || return 1
+  systemctl reload ssh 2>/dev/null || systemctl reload sshd
+}
+
+effective_pwauth() {
+  sshd -T 2>/dev/null | awk '$1 == "passwordauthentication" { print $2 }'
+}
+
+login_user() {
+  local u="${SUDO_USER:-}"
+  if [ -z "$u" ] || [ "$u" = "root" ]; then
+    u="$(getent passwd 1000 | cut -d: -f1)"
+  fi
+  echo "$u"
+}
+
+uses_default_password() {
+  local user hash salt
+  user="$(login_user)"
+  [ -n "$user" ] || return 1
+  hash="$(getent shadow "$user" | cut -d: -f2)"
+  case "$hash" in
+    '$6$'*) ;;
+    *) return 1 ;;
+  esac
+  salt="$(echo "$hash" | cut -d'$' -f3)"
+  [ "$(openssl passwd -6 -salt "$salt" "$DEFAULT_PASS")" = "$hash" ]
+}
+
+do_on() {
+  case "$minutes" in
+    ''|*[!0-9]*|????*) echo "Minutes must be a whole number (1-120)." >&2; exit 2 ;;
+  esac
+  minutes=$((10#$minutes))   # "08" is eight, not a bad octal number
+  if [ "$minutes" -lt 1 ] || [ "$minutes" -gt 120 ]; then
+    echo "Minutes must be between 1 and 120." >&2; exit 2
+  fi
+
+  if uses_default_password; then
+    echo "WARNING: this Pi still uses the default password ('$DEFAULT_PASS')."
+    echo "While password login is open, anyone on your network could try it."
+    echo "Safer: press N, run  passwd  to choose your own password, then run this command again."
+    if [ -t 0 ]; then
+      read -r -p "Open password login anyway? [y/N]: " ans
+      case "${ans,,}" in y|yes) ;; *) echo "Cancelled. Nothing changed."; exit 1 ;; esac
+    else
+      echo "Not a terminal; cancelled. Nothing changed." >&2; exit 1
+    fi
+  fi
+
+  # Set the automatic close first, so password login is never open without it.
+  systemctl stop "$UNIT.timer" "$UNIT.service" 2>/dev/null || true
+  systemctl reset-failed "$UNIT.service" 2>/dev/null || true
+  if ! systemd-run --quiet --unit="$UNIT" --on-active="${minutes}m" "$SELF" off; then
+    # A window opened earlier has just lost its timer: close it, so it cannot stay open for good.
+    rm -f "$DROPIN"
+    reload_ssh || true
+    echo "ERROR: could not set the automatic close, so password login was not opened (and is closed if it was open)." >&2
+    exit 1
+  fi
+
+  mkdir -p "$SSHD_DIR"
+  printf '# Written by bluetti-ssh-recovery; removed automatically.\nPasswordAuthentication yes\n' > "$DROPIN"
+  chmod 644 "$DROPIN"
+
+  if ! reload_ssh; then
+    rm -f "$DROPIN"
+    # The timer is left running: if a window from an earlier run is still open, it closes it.
+    echo "ERROR: the SSH configuration check failed. Password login was not opened." >&2
+    exit 1
+  fi
+  if [ "$(effective_pwauth)" != "yes" ]; then
+    rm -f "$DROPIN"
+    reload_ssh || true
+    systemctl stop "$UNIT.timer" 2>/dev/null || true
+    echo "ERROR: could not enable password login (another setting overrides it). Nothing changed." >&2
+    exit 1
+  fi
+
+  user="$(login_user)"
+  ip="$(hostname -I 2>/dev/null | awk '{print $1}')"
+  echo
+  echo "SSH password login is ON for $minutes minutes (until about $(date -d "+$minutes minutes" +%H:%M))."
+  echo "On your computer run:"
+  echo "    python3 bluetti-pie-manage.py --host ${ip:-$(hostname)} install-key"
+  echo "and enter the password for '${user:-this Pi}' when asked. That adds your computer's key."
+  echo "Password login switches itself off again afterwards (or run: sudo bluetti-ssh-recovery off)."
+}
+
+do_off() {
+  rm -f "$DROPIN"
+  reload_ssh || true
+  systemctl stop "$UNIT.timer" 2>/dev/null || true
+  if [ "$(effective_pwauth)" = "yes" ]; then
+    echo "The recovery window is closed. This Pi's normal settings still allow SSH password login."
+  else
+    echo "SSH password login is OFF (SSH keys only)."
+  fi
+}
+
+do_status() {
+  if [ -f "$DROPIN" ]; then
+    echo "SSH password login is ON (recovery window open)."
+    systemctl list-timers "$UNIT.timer" --no-pager --no-legend 2>/dev/null || true
+  else
+    echo "SSH recovery window is closed (nothing changed from your normal SSH settings)."
+  fi
+}
+
+case "$cmd" in
+  on)     do_on ;;
+  off)    do_off ;;
+  status) do_status ;;
+  *)      echo "Usage: sudo bluetti-ssh-recovery [on|off|status] [minutes]" >&2; exit 2 ;;
+esac
